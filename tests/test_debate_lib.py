@@ -139,6 +139,24 @@ class TagPreservationTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_documented_concession_preserves_tagged_line(self):
+        old = "# Debate: X\n- my previous claim [A1-R1]\n## Dispute Log\n"
+        new = ("# Debate: X\n- ~~my previous claim [A1-R1]~~\n"
+               "- [A2] is correct because the log shows 3 calls. [A1-R2]\n## Dispute Log\n")
+
+        result = self.check(old, new)
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_text_appended_to_struck_line_fails(self):
+        old = "# Debate: X\n- my previous claim [A1-R1]\n## Dispute Log\n"
+        new = "# Debate: X\n- ~~my previous claim [A1-R1]~~ [A2-R1]\n## Dispute Log\n"
+
+        result = self.check(old, new)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("rewrote earlier tagged lines", result.stdout)
+
     def test_dispute_status_change_preserves_tagged_row(self):
         old = (
             "# Debate: X\n## Dispute Log\n"

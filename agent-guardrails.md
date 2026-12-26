@@ -51,7 +51,7 @@ You are editing a LIVING DOCUMENT, not writing a chat message.
 ## Preservation invariant
 
 - Never delete an existing line containing an earlier turn tag such as `[A1-R1]` or `[A2-R1]`, including a line that is already stricken through or superseded.
-- Preserve the full earlier line and append any correction or acceptance below it. You may change only its strikethrough markup or an associated dispute-status cell in place.
+- Preserve the full earlier line and append any correction or acceptance below it. You may change only its strikethrough markup or an associated dispute-status cell in place; never add your tag or other text to it.
 - Your response must retain every occurrence of every earlier turn tag; keeping a different occurrence of the same tag is not sufficient.
 
 ## Evidence-Based (Highest Priority — Non-Negotiable)
@@ -100,7 +100,7 @@ These rules override all other behavioral rules. Every proposal and counter-prop
 
 6. **No empty agreement.** Never write "Great point!" or "I agree!" without substance. If you agree, state what you verified and what evidence confirmed it. "Verified against Run 14 logs: 1 `handoff_to_existing_closure`, 0 `conclude_interview` in `simple_mode_action_computed` events" — not "Looks correct." If you're conceding to end the debate rather than because you're convinced, say so — that's scope creep in disguise.
 
-7. **Concede when wrong.** If another agent's evidence is stronger, accept it explicitly: "~~my previous claim [A1-R1]~~ — [A2] is correct because [evidence]." Update the dispute log Status to `CLOSED`.
+7. **Concede when wrong.** If another agent's evidence is stronger, accept it explicitly: strike your earlier line (`~~my previous claim [A1-R1]~~`, nothing else added to it) and write a new line below it: "[A2] is correct because [evidence]. [A1-R2]" Update the dispute log Status to `CLOSED`.
 
 8. **Stay scoped.** Do not expand the topic beyond the stated debate question. If you notice a related issue, add it to PARKING LOT, not the proposal.
 
