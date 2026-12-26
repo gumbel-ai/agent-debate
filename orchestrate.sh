@@ -37,6 +37,10 @@ SKIP_PROVIDER=""
 STATE_FILE=""
 PLAN_MODE=true
 PLAN_ROUNDS=2
+TURN_RETRIES=2
+RETRY_NOTE=""
+REJECT_REASON=""
+REJECT_STATUS=""
 
 cleanup() {
   if [[ -n "${RUNTIME_CONFIG_FILE:-}" && -f "${RUNTIME_CONFIG_FILE:-}" ]]; then
@@ -66,6 +70,7 @@ Start a new debate:
   --plan                      Force-enable Plan phase (default: enabled)
   --no-plan                   Disable Plan phase for this run
   --plan-rounds N             Max plan review rounds (default: 2)
+  --turn-retries N            Times a rejected turn is sent back to the same agent with the reason (default: 2)
 
 Resume an existing debate:
   --resume path/to/debate.md  Path to existing debate file
@@ -98,12 +103,17 @@ while [[ $# -gt 0 ]]; do
     --plan) PLAN_MODE=true; shift ;;
     --no-plan) PLAN_MODE=false; shift ;;
     --plan-rounds) PLAN_ROUNDS="$2"; shift 2 ;;
+    --turn-retries) TURN_RETRIES="$2"; shift 2 ;;
     -h|--help) usage ;;
     *) echo "Unknown option: $1"; usage ;;
   esac
 done
 
 # Validate
+if [[ ! "$TURN_RETRIES" =~ ^[0-9]+$ ]]; then
+  echo "Error: --turn-retries must be a non-negative integer"
+  usage
+fi
 if [[ -z "$RESUME_FILE" && -z "$TOPIC" ]]; then
   echo "Error: --topic is required for new debates (or use --resume)"
   usage
@@ -1322,9 +1332,20 @@ COPILOT OUTPUT CONTRACT (STRICT):
 - Return only the full updated debate file content."
   fi
 
+  local retry_instruction=""
+  if [[ -n "$RETRY_NOTE" ]]; then
+    retry_instruction="
+
+---
+
+YOUR PREVIOUS REPLY FOR THIS TURN WAS REJECTED: $RETRY_NOTE
+Fix that and return the complete updated debate file again, based on the current state below."
+  fi
+
   prompt="$prompt
 $phase_instruction
 $provider_instruction
+$retry_instruction
 ---
 
 Below is the current state of the debate file. Edit it according to the guardrails above.
@@ -1372,8 +1393,9 @@ $debate_content"
       state_record_attempt "$attempt_id" "$round" "$phase" "$agent_idx" "rejected" "$metering_file"
       rm -f "$metering_file"
       state_add_event "turn" "$round" "$agent_idx" "failed" "Non-debate output"
-      state_set_status "failed" "$agent_name returned non-debate output in round $round" "$round"
-      return 1
+      REJECT_STATUS="$agent_name returned non-debate output in round $round"
+      REJECT_REASON="your reply was not the debate file. Return ONLY the complete updated debate file, starting with the '# Debate:' heading."
+      return 3
     fi
 
     if [[ "$response" == "$debate_content" ]]; then
@@ -1381,8 +1403,9 @@ $debate_content"
       state_record_attempt "$attempt_id" "$round" "$phase" "$agent_idx" "rejected" "$metering_file"
       rm -f "$metering_file"
       state_add_event "turn" "$round" "$agent_idx" "failed" "No content changes"
-      state_set_status "failed" "$agent_name made no changes in round $round" "$round"
-      return 1
+      REJECT_STATUS="$agent_name made no changes in round $round"
+      REJECT_REASON="your reply made no changes to the debate file."
+      return 3
     fi
 
     local after_tag_count
@@ -1392,8 +1415,9 @@ $debate_content"
       state_record_attempt "$attempt_id" "$round" "$phase" "$agent_idx" "rejected" "$metering_file"
       rm -f "$metering_file"
       state_add_event "turn" "$round" "$agent_idx" "failed" "Missing required tag $required_tag"
-      state_set_status "failed" "$agent_name missing required tag $required_tag in round $round" "$round"
-      return 1
+      REJECT_STATUS="$agent_name missing required tag $required_tag in round $round"
+      REJECT_REASON="your reply did not add your required turn tag $required_tag to the lines you added or changed."
+      return 3
     fi
 
     # Reject responses that silently drop earlier contributions: every tag
@@ -1411,8 +1435,9 @@ $debate_content"
       state_record_attempt "$attempt_id" "$round" "$phase" "$agent_idx" "rejected" "$metering_file"
       rm -f "$metering_file"
       state_add_event "turn" "$round" "$agent_idx" "failed" "Dropped earlier content: $preservation_report"
-      state_set_status "failed" "$agent_name dropped earlier content in round $round" "$round"
-      return 1
+      REJECT_STATUS="$agent_name dropped earlier content in round $round"
+      REJECT_REASON="your reply dropped earlier debate content (${preservation_report//$'\n'/; }). Keep every earlier tagged line exactly as it was (only strikethrough markup and dispute status may change) and every dispute log row."
+      return 3
     fi
 
     local turn_status="completed"
@@ -1429,9 +1454,31 @@ $debate_content"
     state_record_attempt "$attempt_id" "$round" "$phase" "$agent_idx" "rejected" "$metering_file"
     rm -f "$metering_file"
     state_add_event "turn" "$round" "$agent_idx" "failed" "Empty response"
-    state_set_status "failed" "$agent_name returned empty response in round $round" "$round"
-    return 1
+    REJECT_STATUS="$agent_name returned empty response in round $round"
+    REJECT_REASON="your reply was empty."
+    return 3
   fi
+}
+
+# Run one turn; a rejected reply (exit 3) goes back to the same agent with the reason, up to TURN_RETRIES times.
+invoke_agent_with_retries() {
+  local agent_idx="$1" round="$2" retry=0 rc
+  RETRY_NOTE=""
+  while true; do
+    if invoke_agent "$@"; then rc=0; else rc=$?; fi
+    if (( rc != 3 )); then
+      RETRY_NOTE=""
+      return "$rc"
+    fi
+    if (( retry >= TURN_RETRIES )); then
+      RETRY_NOTE=""
+      state_set_status "failed" "$REJECT_STATUS" "$round"
+      return 1
+    fi
+    retry=$((retry + 1))
+    echo "  Sending the reply back to ${AGENT_NAMES[$((agent_idx - 1))]} (retry $retry/$TURN_RETRIES): $REJECT_REASON"
+    RETRY_NOTE="$REJECT_REASON"
+  done
 }
 
 echo ""
@@ -1503,7 +1550,7 @@ if [[ "$converged" != true ]]; then
         round_summary="$round_summary A${idx}✅"
         continue
       fi
-      if invoke_agent "$idx" "$round"; then
+      if invoke_agent_with_retries "$idx" "$round"; then
         round_summary="$round_summary A${idx}✅"
       else
         round_summary="$round_summary A${idx}❌"
@@ -1580,7 +1627,7 @@ if [[ "$PLAN_MODE" == true && "$converged" == true ]]; then
         plan_summary="$plan_summary A${idx}✅"
         continue
       fi
-      if invoke_agent "$idx" "$plan_round" "plan"; then
+      if invoke_agent_with_retries "$idx" "$plan_round" "plan"; then
         plan_summary="$plan_summary A${idx}✅"
       else
         plan_summary="$plan_summary A${idx}❌"

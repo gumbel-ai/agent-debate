@@ -31,8 +31,9 @@ tag = "[A" + idx + "-R" + rnd + "]"
 
 mode = os.environ.get("DUMMY_MODE", "converge")
 
-if mode == "drop_history":
-    # Simulate a model that rewrites the file and loses an earlier turn tag.
+if mode == "drop_history" or (mode == "drop_once" and "WAS REJECTED" not in prompt):
+    # Simulate a model that rewrites the file and loses an earlier turn tag
+    # (drop_once: only until the orchestrator sends the reply back).
     doc = doc.replace("[A1-R1] dummy edit by agent 1", "rewritten history")
 
 if mode == "final_substantive" and idx == "2":
@@ -208,6 +209,21 @@ class OrchestrateE2ETest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("dropped earlier debate content", result.stdout)
         self.assertIn("dropped earlier turn tags: [A1-R1]", result.stdout)
+        self.assertEqual(result.stdout.count("Sending the reply back to Dummy2"), 2, result.stdout)
+        state = json.loads(self.debate_file().with_suffix(".state.json").read_text())
+        self.assertEqual(state["status"], "failed")
+        self.assertEqual([a["status"] for a in state["attempts"]], ["accepted", "rejected", "rejected", "rejected"])
+
+    def test_rejected_turn_is_retried_with_reason(self):
+        result = self.run_orchestrate(
+            "--topic", "retry with reason", "--rounds", "2", "--no-plan",
+            env_overrides={"DUMMY_MODE": "drop_once"},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Sending the reply back to Dummy2 (retry 1/2)", result.stdout)
+        state = json.loads(self.debate_file().with_suffix(".state.json").read_text())
+        self.assertEqual(state["status"], "converged", state)
+        self.assertEqual([a["status"] for a in state["attempts"]], ["accepted", "rejected", "accepted"])
 
     def test_rejected_paid_response_is_still_charged(self):
         config = json.loads((self.project / "debate.config.json").read_text())
@@ -216,7 +232,7 @@ class OrchestrateE2ETest(unittest.TestCase):
         (self.project / "debate.config.json").write_text(json.dumps(config))
 
         result = self.run_orchestrate(
-            "--topic", "metered preservation check", "--rounds", "2", "--no-plan",
+            "--topic", "metered preservation check", "--rounds", "2", "--no-plan", "--turn-retries", "0",
             env_overrides={"DUMMY_MODE": "drop_history", "DUMMY_JSON": "1"},
         )
 
@@ -273,7 +289,7 @@ class OrchestrateE2ETest(unittest.TestCase):
         (self.project / "debate.config.json").write_text(json.dumps(config))
 
         first = self.run_orchestrate(
-            "--topic", "retry accounting", "--rounds", "1", "--no-plan",
+            "--topic", "retry accounting", "--rounds", "1", "--no-plan", "--turn-retries", "0",
             env_overrides={"DUMMY_MODE": "drop_history", "DUMMY_JSON": "1"},
         )
         self.assertEqual(first.returncode, 1, first.stdout + first.stderr)

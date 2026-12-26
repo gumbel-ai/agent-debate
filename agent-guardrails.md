@@ -115,6 +115,7 @@ These rules override all other behavioral rules. Every proposal and counter-prop
 - A debate may converge at the end of any completed round, including Round 1, after every configured agent has contributed.
 - Every substantive proposal addition or modification by one agent must be independently reviewed by another agent before closure.
 - If you introduce or modify substantive proposal content in your turn, leave `STATUS: OPEN` so another agent can review it. You may set or retain `STATUS: CONVERGED` only when your turn adds no unreviewed substantive proposal change.
+- Any change to the Assumptions, Success Criteria or Proposal sections is substantive. A turn that only reviews (you verified the current content and agree, with nothing to change) records its tagged verification as a `CLOSED` row in the Dispute Log, not in those sections. Otherwise every review note is itself a new change that needs another review, and the debate cannot converge.
 - All agents must leave `STATUS: CONVERGED` intact by the end of the round for the debate to close.
 - If you disagree with convergence, change it back to `STATUS: OPEN` and explain why.
 - **You may NOT mark CONVERGED while any dispute in the Dispute Log has Status = `OPEN`.** All disputes must be `CLOSED` or `PARKED` first.

@@ -14,6 +14,7 @@ class GuardrailsContractTest(unittest.TestCase):
         self.assertIn("may converge at the end of any completed round", text)
         self.assertIn("introduce or modify substantive proposal content", text)
         self.assertNotIn("After Round 2", text)
+        self.assertIn("A turn that only reviews", text)
 
 
 if __name__ == "__main__":
