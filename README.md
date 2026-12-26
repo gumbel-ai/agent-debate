@@ -67,6 +67,7 @@ Two modes:
 - **Manual** — you switch between agent terminals, each takes a turn editing the shared file
 - **Auto** — orchestrator runs agents round-robin until they converge or hit max rounds. By default it then runs a Plan phase; pass `--no-plan` to skip. Use `--skip-provider` if you want to participate as one of the agents yourself
   Plan controls: `--no-plan` (disable) and `--plan-rounds N` (default: 2).
+  A reply that fails the orchestrator's checks (not a debate file, no change, missing turn tag, dropped earlier content) is sent back to the same agent with the reason, up to `--turn-retries N` times (default: 2), before the debate fails.
 
 ## Loop Review
 
