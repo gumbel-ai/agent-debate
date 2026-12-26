@@ -214,6 +214,15 @@ class OrchestrateE2ETest(unittest.TestCase):
         self.assertEqual(state["status"], "failed")
         self.assertEqual([a["status"] for a in state["attempts"]], ["accepted", "rejected", "rejected", "rejected"])
 
+    def test_turn_retries_with_leading_zero_is_decimal(self):
+        result = self.run_orchestrate(
+            "--topic", "leading zero", "--rounds", "1", "--no-plan", "--turn-retries", "08",
+            env_overrides={"DUMMY_MODE": "drop_history"},
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("(retry 8/8)", result.stdout)
+        self.assertNotIn("(retry 9/", result.stdout)
+
     def test_rejected_turn_is_retried_with_reason(self):
         result = self.run_orchestrate(
             "--topic", "retry with reason", "--rounds", "2", "--no-plan",

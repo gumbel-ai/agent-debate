@@ -114,6 +114,7 @@ if [[ ! "$TURN_RETRIES" =~ ^[0-9]+$ ]]; then
   echo "Error: --turn-retries must be a non-negative integer"
   usage
 fi
+TURN_RETRIES=$((10#$TURN_RETRIES))  # base 10: "08" would otherwise be read as octal
 if [[ -z "$RESUME_FILE" && -z "$TOPIC" ]]; then
   echo "Error: --topic is required for new debates (or use --resume)"
   usage
